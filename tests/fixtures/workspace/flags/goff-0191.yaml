@@ -1,0 +1,52 @@
+"flag-0":
+  "variations":
+    "off": 1
+    "blue": true
+    "red": true
+  "targeting":
+    - "name": "rule-121"
+      "query": "country in [\"DE\", \"US\"]"
+      "variation": "ghost"
+    - "name": "rule-197"
+      "query": "tier eq \"DE\" and age ge 18 or email in [\"DE\", \"US\"]"
+      "percentage":
+        "off": 10
+    - "name": "rule-77"
+      "query": "name ne \"DE\""
+      "variation": "red"
+  "defaultRule":
+    "variation": "off"
+"flag-1":
+  "variations":
+    "blue": false
+    "red": false
+    "off": 1
+  "targeting":
+    - "name": "rule-395"
+      "query": "email in [\"DE\", \"US\"] or name sw \"ab\" or plan ew \"b\""
+      "variation": "blue"
+    - "name": "rule-252"
+      "query": "name sw \"a\" and plan ew \"b\" and plan ne \"US\""
+      "variation": "blue"
+  "defaultRule":
+    "variation": "red"
+    "disable": true
+"flag-2":
+  "variations":
+    "red": "v"
+    "on": 1
+    "off": false
+  "targeting":
+    - "name": "rule-794"
+      "query": "name eq \"a\" or tier sw \"ab\" or country ne \"DE\""
+      "percentage":
+        "red": 50
+        "off": 50
+        "on": 0
+    - "name": "rule-543"
+      "query": "email ne \"US\" and name eq \"DE\""
+      "variation": "ghost"
+  "defaultRule":
+    "percentage":
+      "off": 30
+      "on": 30

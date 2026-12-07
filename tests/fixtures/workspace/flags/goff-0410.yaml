@@ -1,0 +1,54 @@
+"flag-0":
+  "variations":
+    "enabled": "v"
+    "red": "v"
+    "on": false
+  "targeting":
+    - "name": "rule-677"
+      "query": "score lt 18"
+      "percentage":
+        "enabled": 10
+        "on": 10
+      "variation": "red"
+    - "name": "rule-377"
+      "query": "name eq \"a\""
+      "variation": "on"
+    - "name": "rule-758"
+      "query": "tier ew \".com\" and name eq \"DE\""
+      "percentage":
+        "red": 0
+        "enabled": 100
+        "on": 0
+  "defaultRule":
+    "percentage":
+      "red": 50
+      "on": 50
+      "enabled": 0
+    "variation": "on"
+    "disable": true
+"flag-1":
+  "variations":
+    "disabled": true
+    "off": true
+    "blue": true
+  "targeting":
+    - "name": "rule-578"
+      "query": "tier eq \"DE\""
+      "percentage":
+        "disabled": 50
+        "off": 50
+        "blue": 0
+    - "name": "rule-767"
+      "query": "name eq \"a\" and email ew \"b\" and name sw \"x\""
+      "variation": "off"
+    - "name": "rule-319"
+      "query": "tier in [\"DE\", \"US\"]"
+      "percentage":
+        "off": 50
+      "variation": "disabled"
+  "defaultRule":
+    "percentage":
+      "disabled": 99.9
+      "off": 0
+    "variation": "off"
+    "disable": true

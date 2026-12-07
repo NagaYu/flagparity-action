@@ -1,0 +1,103 @@
+"namespace": "default"
+"flags":
+  - "key": "flag-0"
+    "name": "Flag 0"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": on
+      - "key": true
+      - "key": "blue"
+      - "key": 1e3
+    "rules":
+      - "segment": "seg-1"
+        "distributions":
+          - "variant": true
+            "rollout": 60
+          - "variant": "blue"
+            "rollout": 50
+      - "segment": "seg-1"
+      - "segment":
+          "keys":
+            - "seg-1"
+            - "seg-1"
+          "operator": "OR_SEGMENT_OPERATOR"
+        "distributions":
+          - "variant": "1e3"
+            "rollout": 60
+          - "variant": "true"
+            "rollout": 50
+  - "key": "flag-1"
+    "name": "Flag 1"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": "red"
+      - "key": 012
+        "default": true
+      - "key": 0x10
+      - "key": "blue"
+    "rules":
+      - "segment":
+          "keys":
+            - "seg-1"
+            - "seg-0"
+          "operator": "AND_SEGMENT_OPERATOR"
+        "distributions":
+          - "variant": "012"
+            "rollout": 100
+      - "segment": "seg-2"
+        "distributions":
+          - "variant": "012"
+            "rollout": 30
+          - "variant": blue
+            "rollout": 30
+    "rollouts":
+      - "threshold":
+          "percentage": 50
+          "value": true
+  - "key": "flag-2"
+    "name": "Flag 2"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": 1
+        "default": true
+      - "key": 1e3
+    "rules":
+      - "segment": "seg-2"
+      - "segment":
+          "keys":
+            - "seg-0"
+            - "seg-1"
+          "operator": "AND_SEGMENT_OPERATOR"
+      - "segment": "seg-1"
+        "distributions":
+          - "variant": 1
+            "rollout": 40
+          - "variant": 1
+            "rollout": 40
+"segments":
+  - "key": "seg-0"
+    "match_type": "ANY_MATCH_TYPE"
+    "constraints":
+      - "type": "STRING_COMPARISON_TYPE"
+        "property": "name"
+        "operator": "neq"
+        "value": "ab"
+  - "key": "seg-1"
+    "match_type": "ALL_MATCH_TYPE"
+    "constraints":
+      - "type": "BOOLEAN_COMPARISON_TYPE"
+        "property": "beta"
+        "operator": "false"
+      - "type": "NUMBER_COMPARISON_TYPE"
+        "property": "age"
+        "operator": "notpresent"
+  - "key": "seg-2"
+    "match_type": "ALL_MATCH_TYPE"
+    "constraints":
+      - "type": "NUMBER_COMPARISON_TYPE"
+        "property": "score"
+        "operator": "gte"
+        "value": "21"

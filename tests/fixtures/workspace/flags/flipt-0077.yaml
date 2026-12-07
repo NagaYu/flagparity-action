@@ -1,0 +1,107 @@
+"namespace": "default"
+"flags":
+  - "key": "flag-0"
+    "name": "Flag 0"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": "red"
+      - "key": "blue"
+      - "key": "on"
+    "rules":
+      - "segment":
+          "keys":
+            - "seg-0"
+            - "seg-1"
+          "operator": "OR_SEGMENT_OPERATOR"
+      - "segment":
+          "keys":
+            - "seg-0"
+            - "seg-0"
+          "operator": "AND_SEGMENT_OPERATOR"
+      - "segment": "seg-1"
+    "rollouts":
+      - "threshold":
+          "percentage": 50
+          "value": true
+  - "key": "flag-1"
+    "name": "Flag 1"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": "red"
+        "default": true
+      - "key": "off"
+    "rules":
+      - "segment": "seg-1"
+        "distributions":
+          - "variant": "off"
+            "rollout": 60
+          - "variant": "off"
+            "rollout": 50
+      - "segment": "seg-0"
+        "distributions":
+          - "variant": "off"
+            "rollout": 50
+          - "variant": "red"
+            "rollout": 50
+      - "segment": "seg-0"
+    "rollouts":
+      - "threshold":
+          "percentage": 50
+          "value": true
+  - "key": "flag-2"
+    "name": "Flag 2"
+    "type": "VARIANT_FLAG_TYPE"
+    "enabled": true
+    "variants":
+      - "key": "off"
+      - "key": "blue"
+      - "key": "on"
+    "rules":
+      - "segment":
+          "keys":
+            - "seg-0"
+            - "seg-1"
+          "operator": "OR_SEGMENT_OPERATOR"
+        "distributions":
+          - "variant": "on"
+            "rollout": 60
+          - "variant": "on"
+            "rollout": 50
+      - "segment": "seg-1"
+        "distributions":
+          - "variant": "on"
+            "rollout": 100
+      - "segment": "seg-1"
+        "distributions":
+          - "variant": "on"
+            "rollout": 30
+          - "variant": "on"
+            "rollout": 30
+"segments":
+  - "key": "seg-0"
+    "match_type": "ANY_MATCH_TYPE"
+    "constraints":
+      - "type": "NUMBER_COMPARISON_TYPE"
+        "property": "age"
+        "operator": "lt"
+        "value": "21"
+      - "type": "NUMBER_COMPARISON_TYPE"
+        "property": "score"
+        "operator": "lt"
+        "value": "0"
+      - "type": "STRING_COMPARISON_TYPE"
+        "property": "name"
+        "operator": "prefix"
+        "value": "a"
+  - "key": "seg-1"
+    "match_type": "ANY_MATCH_TYPE"
+    "constraints":
+      - "type": "STRING_COMPARISON_TYPE"
+        "property": "plan"
+        "operator": "neq"
+        "value": "gold"
+      - "type": "BOOLEAN_COMPARISON_TYPE"
+        "property": "admin"
+        "operator": "notpresent"

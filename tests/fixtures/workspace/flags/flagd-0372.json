@@ -1,0 +1,373 @@
+{
+ "$schema": "https://flagd.dev/schema/v0/flags.json",
+ "flags": {
+  "flag-0": {
+   "state": "ENABLED",
+   "variants": {
+    "on": true,
+    "false": "false"
+   },
+   "defaultVariant": "",
+   "targeting": {
+    "if": [
+     {
+      "sem_ver": [
+       {
+        "var": "version"
+       },
+       "!=",
+       "1.0.0-alpha.1"
+      ]
+     },
+     {
+      "fractional": [
+       [
+        "false",
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "flag-1": {
+   "state": "ENABLED",
+   "variants": {
+    "default": "default",
+    "4": "4",
+    "green": "green"
+   },
+   "defaultVariant": "4",
+   "targeting": {
+    "if": [
+     {
+      "sem_ver": [
+       {
+        "var": "version"
+       },
+       ">",
+       "1.2.3"
+      ]
+     },
+     {
+      "if": [
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         "<",
+         "1.0"
+        ]
+       },
+       {
+        "fractional": [
+         "fixed-bucket",
+         [
+          "default",
+          33
+         ],
+         [
+          "green",
+          33
+         ],
+         [
+          "default",
+          25
+         ],
+         [
+          "green"
+         ]
+        ]
+       },
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         ">",
+         "1.0.0-beta.2"
+        ]
+       },
+       "ghost",
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         "^",
+         "1.0.0-rc.1"
+        ]
+       },
+       "default",
+       "green"
+      ]
+     },
+     {
+      "!": {
+       "sem_ver": [
+        {
+         "var": "version"
+        },
+        ">",
+        "1.0.0-alpha.0"
+       ]
+      }
+     },
+     {
+      "if": [
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         ">",
+         "2.0.0-0"
+        ]
+       },
+       "default",
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         "!=",
+         "1.0.0"
+        ]
+       },
+       {
+        "if": [
+         {
+          "sem_ver": [
+           {
+            "var": "version"
+           },
+           "<=",
+           "1.2.3"
+          ]
+         },
+         {
+          "fractional": [
+           [
+            "default",
+            0
+           ]
+          ]
+         },
+         {
+          "sem_ver": [
+           {
+            "var": "version"
+           },
+           "=",
+           "0.9.9"
+          ]
+         },
+         {
+          "fractional": [
+           [
+            "default",
+            50
+           ],
+           [
+            "default",
+            34
+           ]
+          ]
+         },
+         {
+          "and": [
+           {
+            "sem_ver": [
+             {
+              "var": "version"
+             },
+             "!=",
+             "1.0.0"
+            ]
+           },
+           {
+            "and": [
+             {
+              "sem_ver": [
+               {
+                "var": "version"
+               },
+               "!=",
+               "1.0.0-alpha"
+              ]
+             },
+             {
+              "sem_ver": [
+               {
+                "var": "version"
+               },
+               ">=",
+               "2.0.0"
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "fractional": [
+           {
+            "cat": [
+             {
+              "var": "$flagd.flagKey"
+             },
+             {
+              "var": "email"
+             }
+            ]
+           },
+           [
+            "default",
+            33
+           ],
+           [
+            "default",
+            25
+           ]
+          ]
+         },
+         "4"
+        ]
+       },
+       {
+        "and": [
+         {
+          "and": [
+           {
+            "sem_ver": [
+             {
+              "var": "version"
+             },
+             "^",
+             "1.0.0-beta.11"
+            ]
+           },
+           {
+            "sem_ver": [
+             {
+              "var": "version"
+             },
+             "<=",
+             "2.0.0"
+            ]
+           }
+          ]
+         },
+         {
+          "and": [
+           {
+            "sem_ver": [
+             {
+              "var": "version"
+             },
+             "^",
+             "1.0.0-alpha.0"
+            ]
+           },
+           {
+            "sem_ver": [
+             {
+              "var": "version"
+             },
+             "!=",
+             "1.0.0-beta"
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       "4",
+       {
+        "sem_ver": [
+         {
+          "var": "version"
+         },
+         "=",
+         "1.0.0-alpha.1"
+        ]
+       },
+       "default",
+       {
+        "if": [
+         {
+          "sem_ver": [
+           {
+            "var": "version"
+           },
+           ">",
+           "1.0"
+          ]
+         },
+         {
+          "fractional": [
+           [
+            "4",
+            10
+           ]
+          ]
+         },
+         {
+          "sem_ver": [
+           {
+            "var": "version"
+           },
+           "<=",
+           "1.2.3"
+          ]
+         },
+         {
+          "fractional": [
+           [
+            "green"
+           ],
+           [
+            "green"
+           ]
+          ]
+         },
+         {
+          "sem_ver": [
+           {
+            "var": "version"
+           },
+           ">=",
+           "1.0.0-alpha"
+          ]
+         },
+         "4",
+         {
+          "fractional": [
+           [
+            "default",
+            34
+           ],
+           [
+            "default",
+            25
+           ],
+           [
+            "default"
+           ],
+           [
+            "4",
+            0
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "default"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "$schema": "https://flagd.dev/schema/v0/flags.json",
+ "flags": {
+  "flag-0": {
+   "state": "ENABLED",
+   "variants": {
+    "3": "3",
+    "4": "4",
+    "green": "green",
+    "off": true
+   },
+   "defaultVariant": "off"
+  }
+ }
+}

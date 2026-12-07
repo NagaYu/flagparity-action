@@ -1,0 +1,176 @@
+# FlagParity GitHub Action v1, published 2026-12-07 at https://github.com/NagaYu/flagparity-action.
+# BUSINESS-PHASE1-DESIGN.md: §1.2 (composite, R-1), §1.3 (layout, R-2), §2.3-§2.7 (key verification, cache, states;
+# T-5), §3.2 (free / paid, R-5), §4.3-§4.4 (T-3).
+#
+# The licence key reaches only the licence-prep and licence steps (env FP_LICENCE_KEY). The verification endpoint is
+# Polar production, fixed in wrapper/licence_config.py (no input or environment variable changes it, J-48); its
+# organization_id and benefit_id (the owner's Polar organisation and licence-key benefit) are set there by T-9.
+#
+# Every wrapper step runs Python with -X utf8 (UTF-8 mode, not affected by -E; J-80): on Windows the step's stdout is
+# a cp1252 pipe, and an annotation with a character outside cp1252 failed the render step (BUSINESS-VERIFY-3RUNNER.md
+# §4.1). The wrapper sets its stdout's newline to LF (wrapper/__main__.py).
+name: 'FlagParity'
+description: 'Semantic checks for feature-flag definition files (flagd, Flipt, GO Feature Flag).'
+inputs:
+  licence-key:
+    description: 'The licence key, from a secret (for example `secrets.FLAGPARITY_LICENCE_KEY`). Empty = free tier. Leading and trailing whitespace is ignored.'
+    required: false
+    default: ''
+  files:
+    description: 'Newline-separated paths (relative to the workspace). Free tier: explicit paths only, first 3 in sorted order. Paid: globs allowed.'
+    required: false
+    default: ''
+  scan:
+    description: 'Paid: "repo" checks every .json/.yml/.yaml file in the workspace. Ignored in the free tier.'
+    required: false
+    default: ''
+  include:
+    description: 'Paid: newline-separated globs that narrow `scan: repo` (they may reach into default-excluded directories).'
+    required: false
+    default: ''
+  exclude:
+    description: 'Paid: newline-separated globs removed from globs and the scan.'
+    required: false
+    default: ''
+  max-files:
+    description: 'Paid: at most this many files are checked.'
+    required: false
+    default: '5000'
+  max-file-bytes:
+    description: 'Paid: files larger than this (found by globs or the scan) are skipped.'
+    required: false
+    default: '1048576'
+  fail-on:
+    description: 'Paid: the gate. Comma-separated classes (F1,F2,F3,F4,F7) whose detections fail the step (exit 1); empty = all five; "none" = no gate. Ignored in the free tier.'
+    required: false
+    default: ''
+  fail-on-not-judgeable:
+    description: 'Paid: "true" also fails the gate on not-judgeable verdicts of the fail-on classes. Default "false".'
+    required: false
+    default: 'false'
+  out-dir:
+    description: 'Paid: directory for verdicts.json, scan-manifest.json, flagparity.sarif and junit.xml. Empty = $RUNNER_TEMP/flagparity-out; relative paths are under the workspace. Ignored in the free tier.'
+    required: false
+    default: ''
+  on-licence-loss:
+    description: 'free (default): when the licence is lost (invalid or expired key) the run falls back to the free tier and exits 0. fail: the step exits 1.'
+    required: false
+    default: 'free'
+  on-error:
+    description: 'warn (default): an internal error is a warning and the step exits 0. fail (paid only): exit 2.'
+    required: false
+    default: 'warn'
+outputs:
+  licence-state:
+    description: 'The licence state this run used (for example FREE_NO_KEY or PAID_VERIFIED). The only output in the free tier.'
+    value: ${{ steps.render.outputs.licence-state }}
+  verdict-path:
+    description: 'Paid: path of the verdict JSON (flagparity.verdict/v1, byte-identical to the CLI output). Empty when no verdict.'
+    value: ${{ steps.render.outputs.verdict-path }}
+  sarif-path:
+    description: 'Paid: path of the SARIF 2.1.0 file (upload it with your own step). Empty when no verdict.'
+    value: ${{ steps.render.outputs.sarif-path }}
+  junit-path:
+    description: 'Paid: path of the JUnit XML file. Empty when no verdict.'
+    value: ${{ steps.render.outputs.junit-path }}
+  scan-manifest-path:
+    description: 'Paid: path of the scan manifest (flagparity.scan-manifest/v1: selected files, skipped files and why).'
+    value: ${{ steps.render.outputs.scan-manifest-path }}
+  detected-count:
+    description: 'Paid: number of detected flag x class verdicts over F1, F2, F3, F4, F7 in files identified as flag definitions.'
+    value: ${{ steps.render.outputs.detected-count }}
+  gate:
+    description: 'Paid: "pass" or "fail" (empty when the gate could not be evaluated).'
+    value: ${{ steps.render.outputs.gate }}
+runs:
+  using: 'composite'
+  steps:
+    - id: py
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: '3.12'
+        update-environment: false
+    - id: init
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        work="$(mktemp -d "${RUNNER_TEMP:?}/flagparity.XXXXXXXX")"
+        echo "work=$work" >> "$GITHUB_OUTPUT"
+        cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper init --work "$work"
+    - id: licence-prep
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+        FP_LICENCE_KEY: ${{ inputs.licence-key }}
+      run: cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper licence-prep --work "$FP_WORK"
+    - id: cache-restore
+      if: ${{ steps.licence-prep.outputs.cache-key != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.licence-prep.outputs.cache-path }}
+        key: ${{ steps.licence-prep.outputs.cache-key }}
+        restore-keys: ${{ steps.licence-prep.outputs.cache-restore-prefix }}
+    - id: licence
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+        FP_LICENCE_KEY: ${{ inputs.licence-key }}
+        FP_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
+        FP_CACHE_HIT: ${{ steps.cache-restore.outputs.cache-hit }}
+      run: cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper licence --work "$FP_WORK"
+    - id: cache-save
+      if: ${{ steps.licence.outputs.cache-save == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.licence-prep.outputs.cache-path }}
+        key: ${{ steps.licence-prep.outputs.cache-key }}
+    - id: select
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+        FP_FILES: ${{ inputs.files }}
+        FP_SCAN: ${{ inputs.scan }}
+        FP_INCLUDE: ${{ inputs.include }}
+        FP_EXCLUDE: ${{ inputs.exclude }}
+        FP_MAX_FILES: ${{ inputs.max-files }}
+        FP_MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
+        FP_FAIL_ON: ${{ inputs.fail-on }}
+        FP_FAIL_ON_NOT_JUDGEABLE: ${{ inputs.fail-on-not-judgeable }}
+        FP_OUT_DIR: ${{ inputs.out-dir }}
+        FP_ON_LICENCE_LOSS: ${{ inputs.on-licence-loss }}
+        FP_ON_ERROR: ${{ inputs.on-error }}
+      run: cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper select --work "$FP_WORK"
+    - id: detect
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+      run: cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper detect --work "$FP_WORK"
+    - id: render
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+        FP_ON_ERROR: ${{ inputs.on-error }}
+      run: cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper render --work "$FP_WORK"
+    - id: cleanup
+      if: ${{ always() }}
+      shell: bash
+      env:
+        FP_PY: ${{ steps.py.outputs.python-path }}
+        FP_ACTION_PATH: ${{ github.action_path }}
+        FP_WORK: ${{ steps.init.outputs.work }}
+        FP_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
+      run: |
+        if [ -n "${FP_WORK:-}" ]; then cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper cleanup --work "$FP_WORK"; fi
