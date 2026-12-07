@@ -60,6 +60,4 @@ The Action is not listed on GitHub Marketplace.
 
 ## 8. Contact
 
-Until sales of paid licences start, contact us through the contact details at
-<https://nagayu-portfolio.nagayu.workers.dev/en>. A dedicated support e-mail address will be provided when sales
-start.
+Contact us at the support e-mail address <flagparity@icloud.com>.

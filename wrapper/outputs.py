@@ -164,7 +164,7 @@ def _file_text(ws, f):
     """The file's text if its bytes still have the sha256 the verdict records, else None."""
     if not ws:
         return None
-    p = os.path.join(ws, *f["path"].split("/"))
+    p = os.path.join(ws, *render.out_path(f["path"]).split("/"))
     try:
         if os.path.islink(p):
             return None
@@ -229,9 +229,9 @@ def sarif(verdicts, fail_on, ws=None):
                     "level": sarif_level(c, fail_on),
                     "message": {"text": _message(fl, c, v)},
                     "locations": [{"physicalLocation": {
-                        "artifactLocation": {"uri": quote(f["path"], safe="/")},
+                        "artifactLocation": {"uri": quote(render.out_path(f["path"]), safe="/")},
                         "region": {"startLine": line or 1}}}],
-                    "partialFingerprints": {FINGERPRINT_KEY: _fingerprint(f["path"], fl, c, v)},
+                    "partialFingerprints": {FINGERPRINT_KEY: _fingerprint(render.out_path(f["path"]), fl, c, v)},
                     "properties": props,
                 })
     tool = (verdicts or {}).get("tool", {})
@@ -326,14 +326,14 @@ def junit(verdicts, fail_on, fail_on_nj):
     root = ET.Element("testsuites", {"name": "FlagParity"})
     t_all = f_all = s_all = 0
     for f in identified(verdicts):
-        suite = ET.SubElement(root, "testsuite", {"name": _x(f["path"])})
+        suite = ET.SubElement(root, "testsuite", {"name": _x(render.out_path(f["path"]))})
         props = ET.SubElement(suite, "properties")
         ET.SubElement(props, "property", {"name": "format", "value": _x(f["format"])})
         ET.SubElement(props, "property", {"name": "file_status", "value": _x(f.get("status"))})
         t = fl_ = s = 0
         flags = f.get("flags", [])
         if not flags and f.get("status") == "not-judgeable":
-            tc = ET.SubElement(suite, "testcase", {"classname": _x(f["path"]), "name": "(file)"})
+            tc = ET.SubElement(suite, "testcase", {"classname": _x(render.out_path(f["path"])), "name": "(file)"})
             t += 1
             reason = _x(f.get("reason", ""))
             if fail_on_nj and fail_on:
@@ -347,7 +347,8 @@ def junit(verdicts, fail_on, fail_on_nj):
             for c in GATE_CLASSES:
                 v = fl.get("classes", {}).get(c) or {}
                 st = v.get("status")
-                tc = ET.SubElement(suite, "testcase", {"classname": _x(f["path"]), "name": _x(_case_name(fl, c))})
+                tc = ET.SubElement(suite, "testcase", {"classname": _x(render.out_path(f["path"])),
+                                                       "name": _x(_case_name(fl, c))})
                 t += 1
                 if st == "detected":
                     lines = render.finding_lines(c, v)

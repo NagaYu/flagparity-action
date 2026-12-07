@@ -15,6 +15,7 @@ scan-manifest.json (`input_errors`, paid).
 """
 import datetime
 import json
+import os
 
 from . import gh, licence_state, selection
 
@@ -116,6 +117,19 @@ def finding_lines(cls, v):
 def _n_contexts(a, pair):
     counts = (a.get("assignment_counts") or {}).get(pair[0]) or {}
     return sum(counts.values()) if counts else "?"
+
+
+SEP = os.sep  # the platform's path separator; a module constant so that the tests can stand in for Windows
+
+
+def out_path(path):
+    """J-81: the path of a verdict file as the Action writes it into the SARIF file, the JUnit file and the
+    annotations: workspace-relative with `/` on every runner. The detector's verdict paths come from os.path.relpath,
+    so on Windows they use `\\`; code scanning then records a path that matches no file in the repository, and the
+    same finding gets a second alert (BZ-21). Only the platform's own separator is replaced: on Linux and macOS a
+    backslash is an ordinary file-name character and is kept. The verdict JSON itself is not changed (it stays the
+    detector's bytes)."""
+    return path.replace(SEP, "/") if SEP != "/" else path
 
 
 def detections(verdicts):
@@ -368,7 +382,7 @@ def annotations(verdicts, mode, fail_on):
         if len(lines) > 1:
             msg += " (+%d more in the job summary)" % (len(lines) - 1)
         level = "error" if (mode == "paid" and cls in fail_on) else "warning"
-        out.append((level, path, "FlagParity %s: %s" % (cls, CLASS_TITLE[cls]), msg))
+        out.append((level, out_path(path), "FlagParity %s: %s" % (cls, CLASS_TITLE[cls]), msg))
     if mode == "free":
         return out[:FREE_ANNOTATION_LIMIT], max(0, len(out) - FREE_ANNOTATION_LIMIT)
     return out, 0

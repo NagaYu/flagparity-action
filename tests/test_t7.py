@@ -7,7 +7,7 @@ change of behaviour without a change of the documents (or the other way round) f
   T7Docs  static: tables and numbers in the documents vs action.yml and the wrapper's constants; the exit-code table
           vs outputs.exit_code; the free tier's ignored inputs vs selection.select; the glob grammar vs
           selection.glob_regex; what is sent vs the Polar adapter; the cache record vs wrapper.licence;
-          the published state (no draft or legal-review markers, T-10); J-75 (argument file) and J-76 (input-error cap) vs detect and render
+          the published state (no draft or legal-review markers, T-10); sales start (checkout link, support e-mail, BZ-23); J-75 (argument file) and J-76 (input-error cap) vs detect and render
   T7Runs  measured: the "verify once before a matrix" pattern of README (J-58) through run_local and the fake
           Polar server; a run without a key makes no request and touches no cache
 """
@@ -33,6 +33,9 @@ ACTION = TA.ACTION
 DOCS = ("README.md", "EULA.md", "LICENSE-PAID-TERMS.md", "THIRD_PARTY.md")
 # The marker words are built here, so that the published repository contains no marker at all, tests included.
 DRAFT, LEGAL = "[" + "DRAFT", "LEGAL" + " REVIEW"
+# Sales start (BZ-23): the Polar checkout link (label "FlagParity CI Licence") and the support e-mail address (J-73).
+CHECKOUT_URL = "https://buy.polar.sh/polar_cl_7Xdx43sVAa9Kw7SpOefxczmBHQgEqrWBc3CJJ0T34Pc"
+SUPPORT_EMAIL = "flagparity@icloud.com"
 
 
 def read(name):
@@ -140,15 +143,19 @@ class T7Docs(unittest.TestCase):
 
     def test_disclosures_kept(self):
         """T-10: markers whose text is a true statement of something not checked were turned into plain
-        sentences, not deleted (J-19, L-2, U-3, the code-scanning upload, J-81)."""
+        sentences, not deleted (J-19, L-2, U-3). The code-scanning sentences were measured later (J-81, BZ-21/22)."""
         r, t, th = flat(self.readme), flat(self.terms), flat(self.third)
         self.assertIn("Whether these PyYAML `.py` files are byte-identical to the PyPI sdist and the other 6.0.3 "
                       "wheels has not been checked.", th)
         self.assertIn('("Competing Use") has not been assessed.', th)
         self.assertIn("or carries any other obligation from those licences, has not been assessed.", t)
         self.assertIn("Whether the merchant of record revokes the key itself on a refund has not been verified.", t)
-        self.assertIn("How code scanning shows these results has not been measured", r)
-        self.assertIn("It will be measured after release, on a public repository with code scanning enabled.", r)
+        # J-81 (BZ-21, BZ-22): measured; the "not measured" sentences are gone
+        self.assertNotIn("has not been measured", r)
+        self.assertNotIn("will be measured after release", r)
+        self.assertIn("Each result became one alert, at the file and line given in the SARIF file, and the Windows "
+                      "results got the same paths as the Linux ones", r)
+        self.assertIn("through GitHub's REST API, not through `upload-sarif`", r)
         self.assertIn("The Action is not listed on GitHub Marketplace.", r)
         self.assertIn("The Action is not listed on GitHub Marketplace.", flat(self.eula))
 
@@ -189,13 +196,39 @@ class T7Docs(unittest.TestCase):
         self.assertIn("courts of Japan", law)
         self.assertIn("The English text is binding", law)
         self.assertNotIn("[" + LEGAL, law)
-        for doc in (r, t, e):                                                               # J-73
-            self.assertIn(portfolio, doc)
-            self.assertIn("dedicated support e-mail address will be provided when sales start", doc)
+        for doc in (r, t, e):                                       # J-73 (sales start, BZ-23: test_sales_start)
+            self.assertNotIn(portfolio, doc)
+            self.assertIn("<%s>" % SUPPORT_EMAIL, doc)
         self.assertIn("US$240 per GitHub account for 12 months", r)                        # J-74
         self.assertIn("Taxes are calculated and shown by the merchant of record", r)
         self.assertIn("The merchant of record is Polar.", r)
         self.assertIn("(Polar), which is the seller of record for the purchase.", t)
+
+    def test_sales_start(self):
+        """Sales start (BZ-23, 2026-12-07): the README's price paragraph gives the Polar checkout link, no document
+        says that sales have not started, and the support contact is the e-mail address of J-73 in the README's
+        "Limits", EULA §8 and the paid terms §7.3 (the portfolio page was the contact only until sales started)."""
+        r = flat(self.readme)
+        price = flat(self.readme[self.readme.index("\nPrice: "):self.readme.index("\n## Quick start")])
+        self.assertIn("The merchant of record is Polar. Buy a licence: <%s>" % CHECKOUT_URL, price)
+        self.assertEqual(r.count(CHECKOUT_URL), 1)
+        self.assertRegex(CHECKOUT_URL, r"^https://buy\.polar\.sh/polar_cl_[A-Za-z0-9]+$")
+        for name in DOCS + ("DEVELOPMENT.md", "action.yml"):
+            text = flat(read(name))
+            for gone in ("Sales have not started", "not started yet", "will be given here when they start",
+                         "when sales start", "Until sales", "until sales", "purchase link will be given",
+                         "will be provided when", "nagayu-portfolio"):
+                self.assertNotIn(gone, text, "%s: %s" % (name, gone))
+        limits = flat(section(self.readme, "Limits"))
+        self.assertIn("(`LICENSE-PAID-TERMS.md` §7). The support e-mail address is <%s> (and, if the Action is "
+                      "listed on GitHub Marketplace, the listing page gives the same contact)." % SUPPORT_EMAIL, limits)
+        self.assertEqual(flat(section(self.eula, "8. Contact")).strip(),
+                         "Contact us at the support e-mail address <%s>." % SUPPORT_EMAIL)
+        fixes = flat(section(self.terms, "7. Fixes"))
+        self.assertIn("7.3 Reports go to the support e-mail address <%s>. If the Action is listed on GitHub "
+                      "Marketplace, the listing page gives the same contact." % SUPPORT_EMAIL, fixes)
+        for doc in (r, flat(self.eula), flat(self.terms)):
+            self.assertEqual(doc.count(SUPPORT_EMAIL), 1)
 
     def test_j75_j76_claims(self):
         """J-75 and J-76 (BZ-8): the README describes the argument file and the input-error cap, and the code does
@@ -220,14 +253,16 @@ class T7Docs(unittest.TestCase):
         self.assertEqual(detect.command("py", [], "/ws", "o")[:5], ["py", "-E", "-s", "-m", "flagparity"])
         with open(os.path.join(ACTION, "action.yml"), encoding="utf-8") as fh:
             self.assertIn('work="$(mktemp -d "${RUNNER_TEMP:?}/flagparity.XXXXXXXX")"', fh.read())
-        # BZ-17 / BZ-19: measured on GitHub's three hosted runners; J-81 (Windows path separators) still open,
-        # disclosed as not measured (T-10)
+        # BZ-17 / BZ-19: measured on GitHub's three hosted runners. J-81 (BZ-22): the SARIF file, the JUnit file
+        # and the annotations use `/` on every runner (render.out_path, tests/test_j81.py); the verdict JSON does not
         self.assertNotIn(DRAFT + ": runner operating systems.", r)
         self.assertIn("Tested on GitHub's hosted runners `ubuntu-latest`, `windows-latest` and `macos-latest`", r)
         self.assertIn("own code runs in Python's UTF-8 mode", r)
         self.assertNotIn("(J-81, open)", r)
-        self.assertIn("How code scanning links such SARIF results to files has not been measured; it will be "
-                      "measured after release, on a public repository with code scanning enabled.", r)
+        self.assertIn("The SARIF file, the JUnit file and the annotations use `/` on every runner", r)
+        self.assertIn("the verdict JSON uses the backslash as the path separator and has CRLF line endings (it is "
+                      "the detector's output, byte for byte)", r)
+        self.assertEqual(render.out_path("a/b.json"), "a/b.json")
         # J-76: first 20 input errors and a count, in the summary and as annotations; all in scan-manifest.json
         self.assertEqual(render.LIST_LIMIT, 20)
         self.assertIn("listed in the summary up to the first 20, then a count; each of those 20 gets an annotation, "

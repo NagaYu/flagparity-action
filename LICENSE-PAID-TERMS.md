@@ -106,9 +106,8 @@ The Action's code is public, so these restrictions cannot be enforced technicall
 7.2 We do not promise whether or when a reported problem will be fixed. A fix, if made, is included in a regular
 1.x release published during the Term; we do not provide individual patches.
 
-7.3 Until sales start, reports go to the contact details at <https://nagayu-portfolio.nagayu.workers.dev/en>. A
-dedicated support e-mail address will be provided when sales start. If the Action is listed on GitHub Marketplace,
-the listing page gives the same contact.
+7.3 Reports go to the support e-mail address <flagparity@icloud.com>. If the Action is listed on GitHub
+Marketplace, the listing page gives the same contact.
 
 ## 8. Security vulnerabilities
 

@@ -53,8 +53,8 @@ allowed (`EULA.md` §2).
 
 Price: US$240 per GitHub account for 12 months, a one-time purchase that does not renew automatically. The
 account is the GitHub account name (owner name) you give at checkout. Taxes are calculated and shown by the
-merchant of record at checkout. The merchant of record is Polar. Sales have not started yet; the purchase
-link will be given here when they start.
+merchant of record at checkout. The merchant of record is Polar. Buy a licence:
+<https://buy.polar.sh/polar_cl_7Xdx43sVAa9Kw7SpOefxczmBHQgEqrWBc3CJJ0T34Pc>
 
 ## Quick start
 
@@ -99,9 +99,10 @@ scanning must be available for the repository (on private repositories, GitHub C
           sarif_file: ${{ steps.flagparity.outputs.sarif-path }}
 ```
 
-How code scanning shows these results has not been measured: an upload was tried only on a repository where code
-scanning was not enabled, and was refused. It will be measured after release, on a public repository with code
-scanning enabled. The upload step is expected to need the `security-events: write` permission.
+Measured on 2026-12-07: SARIF files written on `ubuntu-latest` and on `windows-latest` were sent to code scanning of
+a public repository (through GitHub's REST API, not through `upload-sarif`). Each result became one alert, at the
+file and line given in the SARIF file, and the Windows results got the same paths as the Linux ones (see "How the
+Action runs"). The upload step is expected to need the `security-events: write` permission.
 
 Pinning: the Action pins its own dependencies to full commit SHAs (`actions/setup-python` v7.1.0,
 `actions/cache/restore` and `actions/cache/save` v6.1.0). You can pin this Action to a commit SHA the same way.
@@ -339,10 +340,12 @@ the licence state or the time.
   `actions/setup-python` installs for `3.12` (3.12.16 on Linux, 3.12.10 on Windows and macOS, 2026-12-06). The Action's
   own code runs in Python's UTF-8 mode, so annotations, step outputs and the summary are UTF-8 on every runner,
   Windows included, whatever characters your flag keys and file names contain.
-- On Windows, the paths in the verdict JSON, the SARIF file, the JUnit file and the annotations use the
-  backslash as the separator, and the verdict JSON has CRLF line endings. How code scanning links such SARIF
-  results to files has not been measured; it will be measured after release, on a public repository with code
-  scanning enabled.
+- On Windows, the verdict JSON uses the backslash as the path separator and has CRLF line endings (it is the
+  detector's output, byte for byte), and so does the job summary's list of files. The SARIF file, the JUnit file
+  and the annotations use `/` on every runner, so code scanning puts Windows results on the repository's files,
+  with the same fingerprints as Linux results. Before this was changed, code scanning recorded a Windows result's
+  path with backslashes, which matched no file in the repository, and the same finding got a second alert
+  (measured 2026-12-07).
 
 ## Limits
 
@@ -351,9 +354,9 @@ the licence state or the time.
 - The paid features are the ones listed above. There is no version filtering, baseline, offline licence file or
   hosted service.
 - Support and fixes: reports of wrong or missed findings within the supported versions are welcome; whether and
-  when they are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). Until sales start, the contact is the one at
-  <https://nagayu-portfolio.nagayu.workers.dev/en>; a dedicated support e-mail address will be provided when
-  sales start (and, if the Action is listed on GitHub Marketplace, the listing page gives the same contact).
+  when they are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). The support e-mail address is
+  <flagparity@icloud.com> (and, if the Action is listed on GitHub Marketplace, the listing page gives the same
+  contact).
 - The Action is not listed on GitHub Marketplace.
 
 ## Licences
