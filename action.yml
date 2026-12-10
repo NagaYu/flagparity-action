@@ -174,3 +174,6 @@ runs:
         FP_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
       run: |
         if [ -n "${FP_WORK:-}" ]; then cd "$FP_ACTION_PATH" && "$FP_PY" -E -s -X utf8 -m wrapper cleanup --work "$FP_WORK"; fi
+branding:
+  icon: 'flag'
+  color: 'blue'
