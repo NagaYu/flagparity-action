@@ -156,7 +156,7 @@ class T7Docs(unittest.TestCase):
         self.assertIn("Each result became one alert, at the file and line given in the SARIF file, and the Windows "
                       "results got the same paths as the Linux ones", r)
         self.assertIn("through GitHub's REST API, not through `upload-sarif`", r)
-        self.assertIn("The Action is not listed on GitHub Marketplace.", r)
+        self.assertNotIn("The Action is not listed on GitHub Marketplace.", r)
         self.assertIn("The Action is not listed on GitHub Marketplace.", flat(self.eula))
 
     def test_banner_j55_after_t9(self):
@@ -220,8 +220,8 @@ class T7Docs(unittest.TestCase):
                          "will be provided when", "nagayu-portfolio"):
                 self.assertNotIn(gone, text, "%s: %s" % (name, gone))
         limits = flat(section(self.readme, "Limits"))
-        self.assertIn("(`LICENSE-PAID-TERMS.md` §7). The support e-mail address is <%s> (and, if the Action is "
-                      "listed on GitHub Marketplace, the listing page gives the same contact)." % SUPPORT_EMAIL, limits)
+        self.assertIn("(`LICENSE-PAID-TERMS.md` §7). The support e-mail address is <%s> (the GitHub Marketplace "
+                      "listing page gives the same contact)." % SUPPORT_EMAIL, limits)
         self.assertEqual(flat(section(self.eula, "8. Contact")).strip(),
                          "Contact us at the support e-mail address <%s>." % SUPPORT_EMAIL)
         fixes = flat(section(self.terms, "7. Fixes"))

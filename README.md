@@ -355,9 +355,7 @@ the licence state or the time.
   hosted service.
 - Support and fixes: reports of wrong or missed findings within the supported versions are welcome; whether and
   when they are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). The support e-mail address is
-  <flagparity@icloud.com> (and, if the Action is listed on GitHub Marketplace, the listing page gives the same
-  contact).
-- The Action is not listed on GitHub Marketplace.
+  <flagparity@icloud.com> (the GitHub Marketplace listing page gives the same contact).
 
 ## Licences
 
