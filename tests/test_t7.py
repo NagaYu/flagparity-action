@@ -109,9 +109,10 @@ class T7Docs(unittest.TestCase):
         self.assertIn("FlagParity Action v1, published 2026-12-07 at %s." % repo, self.banner("README.md"))
         self.assertIn("Nothing here is legal advice.", self.banner("README.md"))
         self.assertIn("FlagParity Action v1, 2026-12-07** (%s)." % repo, self.banner("THIRD_PARTY.md"))
-        for name in ("EULA.md", "LICENSE-PAID-TERMS.md"):
+        for name, version in (("EULA.md", "**Version 1.1, 2026-12-11.**"),
+                              ("LICENSE-PAID-TERMS.md", "**Version 1.0, 2026-12-07.**")):
             b = self.banner(name)
-            self.assertIn("**Version 1.0, 2026-12-07.**", b, name)
+            self.assertIn(version, b, name)
             self.assertIn("**not legal advice** and ha", b, name)
             self.assertIn("not been reviewed by a lawyer.", b, name)
         self.assertIn("FlagParity Action v1, published 2026-12-07 at <https://github.com/NagaYu/flagparity-action>.",
@@ -157,7 +158,7 @@ class T7Docs(unittest.TestCase):
                       "results got the same paths as the Linux ones", r)
         self.assertIn("through GitHub's REST API, not through `upload-sarif`", r)
         self.assertNotIn("The Action is not listed on GitHub Marketplace.", r)
-        self.assertIn("The Action is not listed on GitHub Marketplace.", flat(self.eula))
+        self.assertIn("The Action is listed on GitHub Marketplace.", flat(self.eula))
 
     def test_banner_j55_after_t9(self):
         """J-55 (BZ-14): the README banner no longer says any non-empty key gives PAID_UNVERIFIED; it says the

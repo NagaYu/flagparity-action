@@ -1,6 +1,6 @@
 # FlagParity Action — End User Licence Agreement (free use)
 
-> **Version 1.0, 2026-12-07.** This agreement applies to the FlagParity Action published at
+> **Version 1.1, 2026-12-11.** This agreement applies to the FlagParity Action published at
 > <https://github.com/NagaYu/flagparity-action>, from its first release, `v1` (2026-12-07).
 > It is the Action's own licence for free use. It is not the LICENSE of the FlagParity repository, which stays as
 > published. It is **not legal advice** and has not been reviewed by a lawyer.
@@ -56,7 +56,7 @@ This permission ends automatically if you break §3. It can be withdrawn for fut
 
 ## 7. GitHub Marketplace
 
-The Action is not listed on GitHub Marketplace.
+The Action is listed on GitHub Marketplace.
 
 ## 8. Contact
 
