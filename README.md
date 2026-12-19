@@ -51,9 +51,10 @@ saying why the run was free and what a licence adds. The free tier is for readin
 or annotations to fail jobs or block merges is not permitted (`EULA.md`). Commercial use of the free tier is
 allowed (`EULA.md` §2).
 
-Price: US$240 per GitHub account for 12 months, a one-time purchase that does not renew automatically. The
-account is the GitHub account name (owner name) you give at checkout. Taxes are calculated and shown by the
-merchant of record at checkout. The merchant of record is Polar. Buy a licence:
+Price: US$240 per GitHub account for 12 months, a one-time purchase that does not renew automatically; refund within
+14 days (`LICENSE-PAID-TERMS.md` §11). The account is the GitHub account name (owner name) you give at checkout.
+Taxes are calculated and shown by the merchant of record at checkout. The merchant of record is Polar. Buy a
+licence:
 <https://buy.polar.sh/polar_cl_7Xdx43sVAa9Kw7SpOefxczmBHQgEqrWBc3CJJ0T34Pc>
 
 ## Quick start
