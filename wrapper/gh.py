@@ -3,8 +3,19 @@ import os
 import sys
 
 
+def safe(s):
+    """`s` as text that can be written as UTF-8 (AA-1): a lone surrogate -- a flag key written in JSON as "\\ud800",
+    or a POSIX file name that is not UTF-8 -- becomes the text \\udXXX. Any other text is returned unchanged."""
+    s = str(s)
+    try:
+        s.encode("utf-8")
+        return s
+    except UnicodeEncodeError:
+        return s.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def _esc_data(s):
-    return str(s).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return safe(s).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _esc_prop(s):
@@ -35,7 +46,7 @@ def set_output(name, value):
     path = os.environ.get("GITHUB_OUTPUT")
     if not path:
         return
-    value = str(value)
+    value = safe(value)
     if "\n" in value or "\r" in value:
         raise ValueError("multi-line step outputs are not used by this action")
     with open(path, "a", encoding="utf-8", newline="\n") as fh:   # LF on every runner (J-80 follow-up, BZ-19)
@@ -45,10 +56,10 @@ def set_output(name, value):
 def append_summary(text):
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
-        sys.stdout.write(text)
+        sys.stdout.write(safe(text))
         return
     with open(path, "a", encoding="utf-8", newline="\n") as fh:   # LF on every runner (J-80 follow-up, BZ-19)
-        fh.write(text)
+        fh.write(safe(text))
 
 
 _MD_SPECIAL = set("\\`*_[]|~$")

@@ -313,7 +313,7 @@ def summary(verdicts, sel, lic, mode, internal_errors, gate=None, outs=None, tai
         return _build(evidence, max_files) + tail
 
     def fits(text):
-        return len(text.encode("utf-8")) < SUMMARY_LIMIT_BYTES
+        return len(gh.safe(text).encode("utf-8")) < SUMMARY_LIMIT_BYTES
 
     def _build(evidence, max_files=None):
         parts = ["## FlagParity\n\n", banner(lic, mode)]

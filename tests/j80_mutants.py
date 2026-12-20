@@ -33,8 +33,8 @@ def mutants():
     crlf = 'with open(path, "a", encoding="utf-8") as fh:\n'
     out.append(("M10", "wrapper/gh.py: GITHUB_OUTPUT not LF", gh, lf + '        fh.write("%s=%s',
                 crlf + '        fh.write("%s=%s', 1))
-    out.append(("M11", "wrapper/gh.py: summary not LF", gh, lf + "        fh.write(text)",
-                crlf + "        fh.write(text)", 1))
+    out.append(("M11", "wrapper/gh.py: summary not LF", gh, lf + "        fh.write(safe(text))",
+                crlf + "        fh.write(safe(text))", 1))  # safe(): AA-1 (BZ-24)
     return out
 
 

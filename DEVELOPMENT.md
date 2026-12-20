@@ -17,7 +17,7 @@ code and against Action runs.
 | `vendor/MANIFEST.sha256` | sha256 of every bundled file; checked at the start of every run (`wrapper init`) |
 | `wrapper/` | the Action's own code, standard library only: `selection` (②), `detect` (③), `render` (④), `outputs` (④ paid outputs and the gate, T-3), `licence` (① state machine, cache record, retries; T-5), `licence_state` (`flagparity.licence-state/v1`), `licence_config` (endpoint and Polar identifiers), `licence_verify` (MoR-independent validate interface, T-4) and `polar` (Polar adapter, T-4) |
 | `tools/build_vendor.py` | rebuilds `vendor/` (development only) |
-| `tests/` | `run_local.py` (runs `action.yml` locally the way the runner does), `test_action.py` (T-1, T-2, I-1), `test_t3.py` (T-3, I-3), `test_t4.py` (T-4: fake Polar server on 127.0.0.1, key-leak checks), `test_t5.py` (T-5: §2.5 rows as Action runs, retries, parallel 429, cache, key leaks over the whole Action) `test_t6.py` and `t6_scale.py` (T-6: scale), `test_t7.py` (T-7: the documents against the code), `test_j75_j76.py` and `t7_measure.py` (J-75 argument file, J-76 input-error cap), `test_j78.py` (J-78: no retry into Polar's 60 s 429 lockout), `test_j80.py` and `j80_mutants.py` (J-80: Windows' cp1252 / CRLF stdout reproduced with a non-UTF-8 locale; the mutation check of the fix), `test_j81.py` and `j81_mutants.py` (J-81: `/` in the paths of the SARIF file, the JUnit file and the annotations on Windows, with `render.SEP` standing in for Windows; the mutation check of the fix), `t8_sandbox_measure.py` (T-8: measurements against the Polar sandbox, not a test) and `licence_harness.py` (the fake server, the test copy of the Action, cache material) |
+| `tests/` | `run_local.py` (runs `action.yml` locally the way the runner does), `test_action.py` (T-1, T-2, I-1), `test_t3.py` (T-3, I-3), `test_t4.py` (T-4: fake Polar server on 127.0.0.1, key-leak checks), `test_t5.py` (T-5: §2.5 rows as Action runs, retries, parallel 429, cache, key leaks over the whole Action) `test_t6.py` and `t6_scale.py` (T-6: scale), `test_t7.py` (T-7: the documents against the code), `test_j75_j76.py` and `t7_measure.py` (J-75 argument file, J-76 input-error cap), `test_j78.py` (J-78: no retry into Polar's 60 s 429 lockout), `test_j80.py` and `j80_mutants.py` (J-80: Windows' cp1252 / CRLF stdout reproduced with a non-UTF-8 locale; the mutation check of the fix), `test_j81.py` and `j81_mutants.py` (J-81: `/` in the paths of the SARIF file, the JUnit file and the annotations on Windows, with `render.SEP` standing in for Windows; the mutation check of the fix), `test_aa.py` and `aa_mutants.py` (AA-1 to AA-6 of the adversarial audit: detector failures isolated, lone surrogates, out-dir links and line breaks, invalid and unmatched globs, linear-time glob matching, and BZ-25: a failure in render still exits as the gate decides; the mutation check of the fixes), `t8_sandbox_measure.py` (T-8: measurements against the Polar sandbox, not a test) and `licence_harness.py` (the fake server, the test copy of the Action, cache material) |
 
 The detector is never imported by the wrapper. It runs as a separate process with `vendor/` as the working
 directory and receives nothing but the file list: the arguments of
@@ -25,6 +25,16 @@ directory and receives nothing but the file list: the arguments of
 `$WORK/detector-args.json` (a JSON list of strings, paths only) and the process is started as
 `python -E -s -c <launcher> $WORK/detector-args.json`; the launcher sets `sys.argv` and runs `flagparity` with
 `runpy`, as `-m` does (J-75, `wrapper/detect.py`). The file is removed when the detector ends.
+
+AA-1 (`ACTION-AUDIT.md` in the development repository): the launcher takes `--out OUT` out of the list and opens OUT
+as the detector's stdout (same encoding and newlines as the CLI's own `open(out, "w", encoding="utf-8")`, with
+`errors='backslashreplace'`), so the detector writes through its documented stdout form. The file is the CLI's,
+byte for byte, for every input the CLI can write; a lone surrogate (a key written in JSON as `"\ud800"`, a POSIX
+file name that is not UTF-8), which makes the CLI v1.0 fail, becomes the JSON escape. When the detector fails on two
+or more files, `detect.run_isolated` halves the list to find the files it fails on (at most 64 runs), runs it again
+without them and reports each as an internal error of the detect step. The bundled detector itself is unchanged.
+The wrapper writes every text through `gh.safe` (summary, annotations, step outputs) or with `backslashreplace`
+(work-directory JSON, out-dir files), and the SARIF uri of a non-UTF-8 name is the percent-encoded original bytes.
 
 The wrapper's own steps run as `python -E -s -X utf8 -m wrapper <step> --work $WORK` (`action.yml`): UTF-8 mode
 makes the step's stdout UTF-8 on every runner (on Windows it is a cp1252 pipe otherwise, and `-E` ignores
@@ -41,6 +51,11 @@ Paid tier only, written to `out-dir` (empty = `$RUNNER_TEMP/flagparity-out`; rel
 | `scan-manifest.json` | `scan-manifest-path` | `flagparity.scan-manifest/v1`: selected files, skipped files and why, input errors |
 | `flagparity.sarif` | `sarif-path` | SARIF 2.1.0, one rule per class, one result per detected flag × class; line = first whole-token occurrence of the flag key (`location_method: key-text-search`, line 1 when not found) |
 | `junit.xml` | `junit-path` | a testsuite per identified file, a testcase per flag × F1/F2/F3/F4/F7 |
+
+Every file is written as `NAME.tmp` (whatever had that name, a link included, is removed first and the file is
+created with `O_EXCL`) and moved over `NAME` with `os.replace`, so a link of the checked-out content is replaced, never
+written through. An `out-dir` inside the workspace that is, or is reached through, a symbolic link (or a Windows
+junction) is an input error and nothing is written (AA-2, `outputs.check_out_dir`).
 
 Also `detected-count` and `gate` (`pass` / `fail`). verdict, SARIF and JUnit are written only when there is a
 verdict. Exit code of the step: free 0 (1 only with `on-licence-loss: fail` after the licence was lost); paid 2 on

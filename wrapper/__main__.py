@@ -12,7 +12,9 @@ action.yml; GitHub's GITHUB_WORKSPACE, GITHUB_OUTPUT and GITHUB_STEP_SUMMARY are
 
 Every step except `render` exits 0 and records internal errors in DIR/errors.json; `render` reports them, writes
 the paid outputs and decides the exit code (wrapper/outputs.exit_code: free 0, or 1 with `on-licence-loss: fail`
-after the licence was lost; paid 0 / 1 gate / 2 input error, or internal error with `on-error: fail`).
+after the licence was lost; paid 0 / 1 gate / 2 input error, or internal error with `on-error: fail`). If writing
+the summary, the annotations or the step outputs fails, that is an internal error and the exit code is still decided
+as above (BZ-25): a run whose gate failed never exits 0 because a message could not be written.
 """
 import os
 import shutil
@@ -93,9 +95,16 @@ def cmd_detect(work, env):
     sel = W.read_json(work, W.SELECTION)
     if not sel["files"]:
         return
-    ok, msg = detect.run(VENDOR, sel["files"], _workspace(env), W.path(work, W.VERDICTS), environ=env)
+    ok, msg, left_out = detect.run_isolated(VENDOR, sel["files"], _workspace(env), W.path(work, W.VERDICTS),
+                                            environ=env)
     if not ok:
         W.record_error(work, "detect", msg)
+    for f, why in left_out:  # AA-1: the other files were checked without these
+        W.record_error(work, "detect", "the detector failed on %s, which was left out (the other files were "
+                       "checked): %s" % (f, why))
+
+
+OUTPUT_PATHS = ("verdict-path", "sarif-path", "junit-path", "scan-manifest-path")
 
 
 def cmd_render(work, env):
@@ -130,16 +139,29 @@ def cmd_render(work, env):
                 out_dir = outputs.resolve_out_dir(sel.get("out_dir"), ws, env.get("RUNNER_TEMP"))
                 outs = outputs.write_all(out_dir, vpath if verdicts is not None else None, verdicts, sel, ws)
             except OSError as e:
-                msg = "the outputs could not be written to out-dir (%s)" % type(e).__name__
+                if isinstance(e, outputs.OutDirError):  # AA-2: a link in the way inside the workspace
+                    msg = str(e)
+                else:
+                    msg = "the outputs could not be written to out-dir (%s)" % type(e).__name__
                 if sel.get("out_dir"):
                     sel.setdefault("config_errors", []).append("`out-dir`: " + msg)
                 else:
                     W.record_error(work, "render", msg)
-                outs = {k: "" for k in ("verdict-path", "sarif-path", "junit-path", "scan-manifest-path")}
+                outs = {k: "" for k in OUTPUT_PATHS}
             counts = {"gate": "" if gate is None else ("fail" if gate else "pass"),
                       "detected-count": str(outputs.detected_count(verdicts)) if verdicts is not None
                       else ("0" if gate == [] else "")}
-        render.emit(verdicts, sel, lic, mode, W.errors(work), gate=gate, outs=outs, counts=counts)
+        try:
+            render.emit(verdicts, sel, lic, mode, W.errors(work), gate=gate, outs=outs, counts=counts)
+        except Exception as e:  # noqa: BLE001 - BZ-25: a failure to report never decides the exit code
+            # The gate was evaluated above; the exit code below is decided by it (and by the input errors and
+            # on-error), as in a run where every message could be written. The failure is an internal error.
+            msg = "%s: %s" % (type(e).__name__, str(e)[:200])
+            W.record_error(work, "render", msg)
+            try:
+                gh.warning("FlagParity internal error in render: %s" % msg, title="FlagParity")
+            except Exception:  # noqa: BLE001 - stdout itself may be what failed
+                pass
     finally:
         if mode == "free" and os.path.exists(vpath):
             os.remove(vpath)  # R-5: no machine-readable output in the free tier

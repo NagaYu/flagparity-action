@@ -11,7 +11,9 @@ The fix is in the wrapper only: every `"$FP_PY"` line of action.yml runs `-E -s 
 Windows' stdio is reproduced here as in GrantLock's and IsoCheck's TestWindowsStdio: a non-UTF-8 locale
 (en_US.ISO8859-1: U+2192, Japanese and U+2014 are all outside it, as U+2192 and Japanese are outside cp1252) for the
 code page, and stdout set to CRLF before the wrapper for text mode. Each test first shows that the reproduction
-fails without the fix (a control), then that the fix gives the result of a normal run. The trees are written here
+fails without the fix (a control), then that the fix gives the result of a normal run. Since BZ-25 (2026-12-20,
+owner decision) a failure in render no longer makes the exit code 0: the control's exit code is decided by the gate,
+and what still shows the failure is the internal error and the missing step outputs. The trees are written here
 (no bench/, so the tests also run in the copy of the Action alone).
 
   FLAGPARITY_TEST_PYTHON=/path/to/python3.12  python3 -m unittest discover -s action/tests -v
@@ -145,7 +147,9 @@ class J80NonUtf8Stdout(unittest.TestCase):
         control = self.act(files, licence, env, without_utf8_mode())
         errs = internal_errors(control)
         self.assertTrue(errs and "UnicodeEncodeError" in errs[0], "control: the locale did not reproduce J-80")
-        self.assertEqual((control["exit_code"], control["outputs"]["licence-state"]), (0, ""))
+        # BZ-25: the exit code is decided by the gate even when render fails (before BZ-25 the control exited 0);
+        # the step outputs are still not set, as the failure is in writing the messages
+        self.assertEqual((control["exit_code"], control["outputs"]["licence-state"]), (code, ""))
         fixed = self.act(files, licence, env)
         self.assertEqual(fixed["exit_code"], code, fixed["annotations"])
         self.assertEqual(internal_errors(fixed), [])
@@ -159,14 +163,15 @@ class J80NonUtf8Stdout(unittest.TestCase):
         return normal, control, fixed
 
     def test_paid_gate_failure(self):
-        """BUSINESS-VERIFY-3RUNNER.md §3.2 s-f3-ja-arrow: paid 0 (expected 1) before the fix."""
+        """BUSINESS-VERIFY-3RUNNER.md §3.2 s-f3-ja-arrow: paid 0 (expected 1) before the fix; the control exits 1
+        since BZ-25 (the render safeguard), without the step outputs."""
         normal, control, fixed = self.check(["flags/arrow.json"], "paid-verified", 1)
         self.assertEqual((fixed["outputs"]["gate"], fixed["outputs"]["licence-state"]), ("fail", "PAID_VERIFIED"))
         self.assertTrue(any("新機能→β" in a["message"] for a in fixed["annotations"]))
         self.assertEqual(control["outputs"]["gate"], "")
 
     def test_paid_input_error(self):
-        """s-input-missing-ja: paid 0 (expected 2) before the fix."""
+        """s-input-missing-ja: paid 0 (expected 2) before the fix; the control exits 2 since BZ-25."""
         normal, control, fixed = self.check(["flags/clean.json", MISSING], "paid-verified", 2)
         self.assertTrue(any(MISSING in a["message"] for a in fixed["annotations"]))
 

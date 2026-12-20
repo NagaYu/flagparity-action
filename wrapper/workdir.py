@@ -21,7 +21,8 @@ def path(work, name):
 
 def write_json(work, name, doc):
     tmp = path(work, name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
+    # backslashreplace (AA-1): a lone surrogate (only ever inside a JSON string) is written as its JSON escape
+    with open(tmp, "w", encoding="utf-8", errors="backslashreplace") as fh:
         json.dump(doc, fh, indent=1, sort_keys=True, ensure_ascii=False)
         fh.write("\n")
     os.replace(tmp, path(work, name))

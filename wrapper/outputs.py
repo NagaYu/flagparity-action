@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
@@ -188,7 +187,19 @@ def _fingerprint(path, fl, cls, v):
     rules = [fd["rule"] for fd in v.get("findings", []) if isinstance(fd, dict) and "rule" in fd]
     key = json.dumps([path, fl["flag"], fl.get("location"), cls, rules], sort_keys=True, ensure_ascii=False,
                      separators=(",", ":"))
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+    # surrogatepass (AA-1): the same bytes as UTF-8 for every other text; a lone surrogate keeps a distinct encoding
+    return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _uri_bytes(path):
+    """The bytes of a path for the SARIF uri (AA-1): UTF-8; a POSIX file name that is not UTF-8 (surrogate escapes)
+    gets its own bytes back; any other lone surrogate is encoded as is (surrogatepass)."""
+    for errors in ("strict", "surrogateescape", "surrogatepass"):
+        try:
+            return path.encode("utf-8", errors)
+        except UnicodeEncodeError:
+            continue
+    raise AssertionError("unreachable: surrogatepass encodes every str")
 
 
 def sarif_level(cls, fail_on):
@@ -229,7 +240,7 @@ def sarif(verdicts, fail_on, ws=None):
                     "level": sarif_level(c, fail_on),
                     "message": {"text": _message(fl, c, v)},
                     "locations": [{"physicalLocation": {
-                        "artifactLocation": {"uri": quote(render.out_path(f["path"]), safe="/")},
+                        "artifactLocation": {"uri": quote(_uri_bytes(render.out_path(f["path"])), safe="/")},
                         "region": {"startLine": line or 1}}}],
                     "partialFingerprints": {FINGERPRINT_KEY: _fingerprint(render.out_path(f["path"]), fl, c, v)},
                     "properties": props,
@@ -248,12 +259,18 @@ def dumps_sarif(doc):
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
 
+def _utf8(text):
+    """The bytes a text file of out-dir gets (AA-1: a lone surrogate, only ever inside a JSON string here, is written
+    as its JSON escape)."""
+    return text.encode("utf-8", "backslashreplace")
+
+
 def _cap_sarif(doc):
     """§4.3: over GitHub's limits, keep the heaviest results (error, then warning, then note; verdict order inside a
     level) and record how many were dropped."""
     run = doc["runs"][0]
     res = run["results"]
-    if len(res) <= SARIF_MAX_RESULTS and len(dumps_sarif(doc).encode("utf-8")) <= SARIF_MAX_BYTES:
+    if len(res) <= SARIF_MAX_RESULTS and len(_utf8(dumps_sarif(doc))) <= SARIF_MAX_BYTES:
         return doc
     order = sorted(range(len(res)), key=lambda i: (LEVEL_RANK[res[i]["level"]], i))
 
@@ -269,7 +286,7 @@ def _cap_sarif(doc):
     lo, hi = 0, min(len(res), SARIF_MAX_RESULTS)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if len(dumps_sarif(build(mid)).encode("utf-8")) <= SARIF_MAX_BYTES:
+        if len(_utf8(dumps_sarif(build(mid)))) <= SARIF_MAX_BYTES:
             lo = mid
         else:
             hi = mid - 1
@@ -397,31 +414,91 @@ def resolve_out_dir(raw, ws, runner_temp):
     return os.path.normpath(os.path.join(ws, raw))
 
 
+class OutDirError(OSError):
+    """out-dir cannot be used without following a link of the checked-out content (AA-2). An input error."""
+
+
+def _is_link(p):
+    return os.path.islink(p) or (hasattr(os.path, "isjunction") and os.path.isjunction(p))
+
+
+def check_out_dir(out_dir, ws):
+    """AA-2. When out-dir is inside the workspace, the checked-out content must not be able to send the outputs
+    elsewhere: out-dir and every directory between the workspace and it must not be a symbolic link (or a Windows
+    junction), and once created out-dir must resolve to the same place under the workspace. An out-dir outside the
+    workspace (the default, $RUNNER_TEMP/flagparity-out, or an absolute path) is the workflow's own choice."""
+    if not ws:
+        return
+    wsn = os.path.normpath(os.path.abspath(ws))
+    od = os.path.normpath(out_dir)
+    if not od.startswith(wsn.rstrip(os.sep) + os.sep):
+        return
+    rel = os.path.relpath(od, wsn)
+    cur = wsn
+    for part in rel.split(os.sep):
+        cur = os.path.join(cur, part)
+        if _is_link(cur):
+            raise OutDirError("`%s` is a symbolic link (not followed); nothing was written"
+                              % os.path.relpath(cur, wsn).replace(os.sep, "/"))
+    if os.path.isdir(od):
+        want = os.path.join(os.path.realpath(wsn), rel)
+        if os.path.normcase(os.path.realpath(od)) != os.path.normcase(want):
+            raise OutDirError("`%s` resolves outside the workspace (not followed); nothing was written"
+                              % rel.replace(os.sep, "/"))
+
+
+def _new_file(p):
+    """A new file at `p`, opened for writing (fd). Whatever has that name -- a previous run's file, or a link the
+    checked-out content put there -- is removed first, never followed (AA-2); O_EXCL refuses anything that appears
+    in between. Same permissions as open(p, "w")."""
+    try:
+        os.remove(p)
+    except FileNotFoundError:
+        pass
+    return os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+
+
+def _write_bytes(p, data):
+    """Writes `data` to `p` through a temporary file in the same directory and os.replace: a link at `p` is replaced,
+    never written through (AA-2)."""
+    tmp = p + ".tmp"
+    fd = _new_file(tmp)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return p
+
+
 def write_all(out_dir, verdict_src, verdicts, sel, ws):
     """Writes the paid outputs. Returns {output name: path or ""}. The verdict, SARIF and JUnit files are
-    written only when there is a verdict (an empty SARIF upload would close existing code-scanning alerts)."""
+    written only when there is a verdict (an empty SARIF upload would close existing code-scanning alerts).
+    Raises OutDirError when out-dir is inside the workspace and reached through a link (AA-2)."""
+    check_out_dir(out_dir, ws)
     os.makedirs(out_dir, exist_ok=True)
+    check_out_dir(out_dir, ws)
     paths = {"verdict-path": "", "sarif-path": "", "junit-path": "", "scan-manifest-path": ""}
 
     def put(name, text):
-        p = os.path.join(out_dir, name)
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-        os.replace(tmp, p)
-        return p
+        return _write_bytes(os.path.join(out_dir, name), _utf8(text))
 
     paths["scan-manifest-path"] = put(MANIFEST_NAME, json.dumps(scan_manifest(sel), indent=1, ensure_ascii=False) + "\n")
     if verdicts is not None and verdict_src and os.path.isfile(verdict_src):
-        dst = os.path.join(out_dir, VERDICT_NAME)
-        shutil.copyfile(verdict_src, dst)  # byte for byte (I-1)
-        paths["verdict-path"] = dst
+        with open(verdict_src, "rb") as fh:
+            data = fh.read()
+        paths["verdict-path"] = _write_bytes(os.path.join(out_dir, VERDICT_NAME), data)  # byte for byte (I-1)
         fail_on = sel.get("fail_on") or []
         paths["sarif-path"] = put(SARIF_NAME, dumps_sarif(sarif(verdicts, fail_on, ws)))
         paths["junit-path"] = put(JUNIT_NAME, junit(verdicts, fail_on, bool(sel.get("fail_on_not_judgeable"))))
     else:
         for n in (VERDICT_NAME, SARIF_NAME, JUNIT_NAME):  # never leave a previous run's files behind
             p = os.path.join(out_dir, n)
-            if os.path.isfile(p):
-                os.remove(p)
+            if os.path.islink(p) or os.path.isfile(p):
+                os.remove(p)  # a link is removed itself, never its target
     return paths

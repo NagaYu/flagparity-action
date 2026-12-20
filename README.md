@@ -121,7 +121,7 @@ Pinning: the Action pins its own dependencies to full commit SHAs (`actions/setu
 | `max-file-bytes` | paid | `1048576` | Files found by a glob or the scan that are larger than this are skipped |
 | `fail-on` | paid | empty | Comma-separated gate classes (`F1,F2,F3,F4,F7`). Empty = all five. `none` = no gate |
 | `fail-on-not-judgeable` | paid | `false` | `true`: a `not-judgeable` verdict in a `fail-on` class also fails the gate |
-| `out-dir` | paid | empty | Where the paid files are written. Empty = `$RUNNER_TEMP/flagparity-out`; a relative path is under the workspace |
+| `out-dir` | paid | empty | Where the paid files are written. Empty = `$RUNNER_TEMP/flagparity-out`; a relative path is under the workspace. It must be a single line |
 | `on-licence-loss` | both | `free` | `free`: a key that is no longer usable (invalid or expired) gives a free run that exits 0. `fail`: the step exits 1 |
 | `on-error` | both | `warn` | `warn`: an internal error is reported as a warning. `fail` (paid only): exit 2 |
 
@@ -151,7 +151,13 @@ removed, the remaining paths are sorted, and the first 3 are checked; the summar
   workspace or is a symbolic link is an input error (exit 2).
 - Globs in `files` (`*` and `?` do not cross `/`; `**/` matches zero or more directories; `[...]` is a character
   class, `[!...]` its negation; the whole workspace-relative path must match; a leading `./` is ignored) match
-  files anywhere in the workspace, including the default-excluded directories below.
+  files anywhere in the workspace, including the default-excluded directories below. An entry with `*`, `?` or `[`
+  is always a glob: to match one of these characters literally, put it in brackets (`[[]`, `[*]`, `[?]`; a file
+  named `flags/[prod].json` is `flags/[[]prod].json`).
+- A glob that is not a valid pattern (an empty class `[]`, or a reversed range such as `[z-a]`) in `files`,
+  `include` or `exclude` is an input error (exit 2); the other inputs are still used.
+- A glob in `files` that matches no file gets a warning, and so does one that does not match the file whose name
+  it spells (the exit code does not change).
 - `scan: repo` takes every file whose name ends in `.json`, `.yml` or `.yaml` (any case), except under
   directories named `.git`, `node_modules`, `vendor` or `dist` at any depth. With `include`, only scan results
   matching an `include` glob are kept, and the default exclusions no longer apply.
@@ -163,7 +169,10 @@ removed, the remaining paths are sorted, and the first 3 are checked; the summar
   `symlink`, `unreadable`) and every input error.
 
 If `out-dir` is inside the workspace, a later `scan: repo` in the same job will pick up the JSON files written
-there. The default (`$RUNNER_TEMP/flagparity-out`) is outside the workspace.
+there. The default (`$RUNNER_TEMP/flagparity-out`) is outside the workspace. An `out-dir` inside the workspace that
+is, or is reached through, a symbolic link, is an input error (exit 2) and nothing is written; files already in
+`out-dir` with the names of the outputs (links included) are replaced, never written through. An `out-dir` with a
+line break is an input error, and the default is used.
 
 ## Licence states
 
@@ -208,6 +217,13 @@ there. The default (`$RUNNER_TEMP/flagparity-out`) is outside the workspace.
 - With `on-error: warn`, a paid run whose verdict was produced still evaluates the gate, so it can exit 1.
 - When the detector could not run (for example, the bundled files do not match their checksums), no verdict, SARIF
   or JUnit file is written, `gate` and `detected-count` are empty and the summary says "Gate: not evaluated".
+- When the detector fails on some of the files (it stops on a file it cannot process, such as JSON nested
+  100,000 deep), the Action finds those files, checks the others without them, and reports each one as an internal
+  error ("the detector failed on FILE, which was left out"). The gate is evaluated on the files that were checked;
+  with `on-error: fail` the step exits 2. If no file can be checked, it is the case above.
+- If the summary, the annotations or the step outputs cannot be written, that is an internal error, and the exit
+  code is still the one in the table: a failed gate never exits 0 because a message could not be written (the step
+  outputs may then be missing).
 
 ## The licence key, the network and the cache
 
@@ -337,6 +353,11 @@ the licence state or the time.
   `$RUNNER_TEMP`, and the detector is started with a short, fixed command line that reads them, so the number and
   the length of the paths do not count toward the operating system's command-line limit. The detector gets the same
   arguments as `python3 -m flagparity check FILE... --root WORKSPACE`, and the file is removed when it ends.
+- The detector writes its verdict to its standard output, which the Action opens as the verdict file. For every
+  input the detector CLI can write, the file is the CLI's output byte for byte. A flag key or file name with a lone
+  surrogate (a key written in JSON as `"\ud800"`, or a Linux file name that is not UTF-8), which the CLI v1.0 cannot
+  write, is written as a JSON escape (`\ud800`) and reads back as the same string; the summary and annotations show
+  it as the text `\ud800`.
 - Tested on GitHub's hosted runners `ubuntu-latest`, `windows-latest` and `macos-latest`, with the Python that
   `actions/setup-python` installs for `3.12` (3.12.16 on Linux, 3.12.10 on Windows and macOS, 2026-12-06). The Action's
   own code runs in Python's UTF-8 mode, so annotations, step outputs and the summary are UTF-8 on every runner,

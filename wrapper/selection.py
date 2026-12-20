@@ -12,10 +12,20 @@ Input errors (§4.4: exit code 2 in the paid tier, never in the free tier):
                  The run continues with the default for that input, and the paid step exits 2.
 
 The format is never identified here (D-1 belongs to the detector): every selected file goes to the detector.
+
+ACTION-AUDIT.md §2.3-§2.6 (AA-3 to AA-6), paid tier:
+  AA-3  a glob that is not a valid pattern (`[]`, `[z-a]`) in `files`, `include` or `exclude` is a config error
+        (exit 2) and is left out; it used to stop the step (internal error, exit 0).
+  AA-4  an `out-dir` with a line break is a config error; the default out-dir is used.
+  AA-5  a glob in `files` that matches no file, or that does not match the file whose name it spells literally
+        (`flags/[prod].json`), gets a warning; `[[]`, `[*]`, `[?]` match `[`, `*`, `?` literally.
+  AA-6  globs are matched in time linear in the path (Glob: a lazily built DFA), not by a backtracking regular
+        expression, so repeated `**/` cannot make the step take minutes.
 """
 import os
 import posixpath
 import re
+import warnings as _warnings
 
 FREE_FILE_LIMIT = 3
 SCAN_EXTENSIONS = (".json", ".yml", ".yaml")  # the extensions core.identify (D-1) handles
@@ -30,9 +40,33 @@ def _lines(s):
     return [x.strip() for x in (s or "").splitlines() if x.strip()]
 
 
-def glob_regex(pattern):
-    """Path glob over workspace-relative POSIX paths: `**` as a whole segment matches zero or more directories,
-    `*` and `?` do not cross `/`, `[...]` is a character class. The whole path must match."""
+class GlobError(ValueError):
+    """A glob that is not a valid pattern (AA-3): a character class that is empty or has a reversed range."""
+
+
+# token kinds of a glob
+_LIT, _ONE, _CLASS, _STAR, _DSTAR, _ANY = range(6)
+
+
+def _class_rx(body):
+    """One character class `[body]` as a compiled regular expression (`!` / `^` first = negation, as before)."""
+    if body[:1] in ("!", "^"):
+        body = "^" + body[1:]
+    # `\` is literal; `[` inside a class is literal (escaped so that `re` does not warn about nested sets)
+    src = "[" + body.replace("\\", "\\\\").replace("[", "\\[") + "]"
+    try:
+        with _warnings.catch_warnings():
+            _warnings.simplefilter("ignore")
+            return re.compile(src)
+    except re.error as e:
+        raise GlobError(str(e)) from None
+
+
+def _tokens(pattern):
+    """The glob grammar (unchanged): `**/` as a whole segment = zero or more directories (`(?:[^/]+/)*`), `**` as
+    the whole last segment = the rest of the path (`.*`), `*` = `[^/]*`, `?` = `[^/]`, `[...]` = a character class
+    (`[!...]` / `[^...]` negated; `]` right after `[`, `[!` or `[^` is part of the class; a `[` without a closing `]`
+    is literal), anything else literal. A leading `./` is ignored."""
     pat = pattern.strip()
     while pat.startswith("./"):
         pat = pat[2:]
@@ -40,32 +74,109 @@ def glob_regex(pattern):
     i, n = 0, len(pat)
     while i < n:
         if pat.startswith("**/", i) and (i == 0 or pat[i - 1] == "/"):
-            out.append("(?:[^/]+/)*")
+            out.append((_DSTAR, None))
             i += 3
         elif pat.startswith("**", i) and (i == 0 or pat[i - 1] == "/") and i + 2 == n:
-            out.append(".*")
+            out.append((_ANY, None))
             i += 2
         elif pat[i] == "*":
-            out.append("[^/]*")
+            out.append((_STAR, None))
             i += 1
         elif pat[i] == "?":
-            out.append("[^/]")
+            out.append((_ONE, None))
             i += 1
         elif pat[i] == "[":
             j = pat.find("]", i + 2 if pat.startswith("[!", i) or pat.startswith("[^", i) else i + 1)
             if j == -1:
-                out.append(re.escape("["))
+                out.append((_LIT, "["))
                 i += 1
             else:
-                body = pat[i + 1:j]
-                if body[:1] in ("!", "^"):
-                    body = "^" + body[1:]
-                out.append("[" + body.replace("\\", "\\\\") + "]")
+                out.append((_CLASS, _class_rx(pat[i + 1:j])))
                 i = j + 1
         else:
-            out.append(re.escape(pat[i]))
+            out.append((_LIT, pat[i]))
             i += 1
-    return re.compile("^" + "".join(out) + "$")
+    return out
+
+
+class Glob:
+    """A compiled path glob over workspace-relative POSIX paths; the whole path must match. Matching simulates the
+    glob's automaton and caches its transitions (a lazily built DFA), so it takes time linear in the path whatever
+    the pattern (AA-6). A state is 2*t (before token t) or 2*t+1 (inside a directory name consumed by `**/` token t).
+    Raises GlobError for an invalid character class."""
+
+    def __init__(self, pattern):
+        self.pattern = pattern
+        self._toks = _tokens(pattern)
+        self._accept = 2 * len(self._toks)
+        self._start = self._closure({0})
+        self._next = {}
+
+    def _closure(self, states):
+        out = set(states)
+        for t, (kind, _) in enumerate(self._toks):  # epsilon moves only go forward: one pass in token order
+            if 2 * t in out and kind in (_STAR, _DSTAR, _ANY):
+                out.add(2 * t + 2)
+        return frozenset(out)
+
+    def _step(self, states, ch):
+        nxt = set()
+        for s in states:
+            t, inside = divmod(s, 2)
+            if t == len(self._toks):
+                continue
+            kind, arg = self._toks[t]
+            if inside:  # `**/`: inside a directory name, until its `/`
+                nxt.add(s if ch != "/" else 2 * t)
+            elif kind == _LIT:
+                if ch == arg:
+                    nxt.add(2 * t + 2)
+            elif kind == _ONE:
+                if ch != "/":
+                    nxt.add(2 * t + 2)
+            elif kind == _CLASS:
+                if arg.match(ch):
+                    nxt.add(2 * t + 2)
+            elif kind == _STAR:
+                if ch != "/":
+                    nxt.add(2 * t)
+            elif kind == _DSTAR:
+                if ch != "/":
+                    nxt.add(2 * t + 1)
+            else:  # _ANY
+                nxt.add(2 * t)
+        return self._closure(nxt)
+
+    def match(self, path):
+        s = self._start
+        nxt = self._next
+        for ch in path:
+            key = (s, ch)
+            n = nxt.get(key)
+            if n is None:
+                n = nxt[key] = self._step(s, ch)
+            if not n:
+                return False
+            s = n
+        return self._accept in s
+
+
+def glob_regex(pattern):
+    """The compiled glob (name kept from v1: the result has `.match(path)`)."""
+    return Glob(pattern)
+
+
+LITERAL_HINT = "to match `[`, `*` or `?` literally, put it in brackets (`[[]`, `[*]`, `[?]`)"
+
+
+def _compile_globs(entries, name, problems):
+    out = []
+    for e in entries:
+        try:
+            out.append(Glob(e))
+        except GlobError as err:
+            problems.append("`%s` glob %r is not a valid pattern (%s); ignored" % (name, e, err))
+    return out
 
 
 def _is_glob(entry):
@@ -200,12 +311,17 @@ def select(mode, ws, inputs):
     if scan not in ("", "repo"):
         config_errors.append("`scan: %s` is not supported (only `repo`); no scan" % scan)
         scan = ""
-    includes = [glob_regex(p) for p in _lines(inputs.get("include"))]
-    excludes = [glob_regex(p) for p in _lines(inputs.get("exclude"))]
+    out_dir = (inputs.get("out_dir") or "").strip()
+    if "\n" in out_dir or "\r" in out_dir:  # AA-4: a step output cannot hold it
+        config_errors.append("`out-dir: %r` is not a single line; using the default ($RUNNER_TEMP/flagparity-out)"
+                             % out_dir)
+        out_dir = ""
+    includes = _compile_globs(_lines(inputs.get("include")), "include", config_errors)
+    excludes = _compile_globs(_lines(inputs.get("exclude")), "exclude", config_errors)
     literal, globs = [], []
     for e in entries:
         if _is_glob(e):
-            globs.append(glob_regex(e))
+            globs.extend(_compile_globs([e], "files", config_errors))
         else:
             rel, why = _norm_literal(e, ws)
             if rel is None:
@@ -226,8 +342,12 @@ def select(mode, ws, inputs):
                 walked.append((os.path.relpath(full, ws).replace(os.sep, "/"), full))
 
     found = []
+    glob_hits = [set() for _ in globs]  # AA-5
     for rel, full in walked:
-        by_glob = any(g.match(rel) for g in globs)
+        hits = [i for i, g in enumerate(globs) if g.match(rel)]
+        for i in hits:
+            glob_hits[i].add(rel)
+        by_glob = bool(hits)
         by_scan = False
         if scan and rel.lower().endswith(SCAN_EXTENSIONS):
             if includes:
@@ -252,6 +372,14 @@ def select(mode, ws, inputs):
             continue
         found.append(rel)
 
+    for g, hit in zip(globs, glob_hits):  # AA-5: a glob that selects nothing is not silent
+        same, _ = _norm_literal(g.pattern, ws)
+        if same is not None and same not in hit:
+            warnings.append("glob %r in `files` does not match the file with exactly this name (it matches %d "
+                            "file(s)): %s" % (g.pattern, len(hit), LITERAL_HINT))
+        elif not hit:
+            warnings.append("glob %r in `files` matches no file" % g.pattern)
+
     chosen = sorted(set(literal) | set(found))
     if len(chosen) > max_files:
         for rel in chosen[max_files:]:
@@ -260,6 +388,6 @@ def select(mode, ws, inputs):
     doc.update(files=chosen, fail_on=fail_on, fail_on_not_judgeable=fail_on_nj,
                skipped=sorted(skipped, key=lambda x: x["path"]),
                found=len(set(literal) | set(found)), scan=scan or None, max_files=max_files,
-               max_file_bytes=max_bytes, out_dir=(inputs.get("out_dir") or "").strip() or None,
+               max_file_bytes=max_bytes, out_dir=out_dir or None,
                default_excluded_dirs=list(DEFAULT_EXCLUDED_DIRS) if (scan and not includes) else [])
     return doc
